@@ -1,0 +1,482 @@
+// Every section of the app is described here as data. To add a field, add a
+// line to the matching `fields` list — forms, detail pages, search and backup
+// pick it up automatically.
+//
+// Field types: text | textarea | number | money | date | tel | url | email |
+//   select (options) | ref (points at another record) |
+//   len (feet + inches, stored as total inches) | inches
+
+// Typical service life in years. Rough industry rules of thumb — each
+// appliance's own "Expected lifespan" can be edited.
+export const LIFESPAN = {
+  'Furnace': 18,
+  'Air conditioner': 15,
+  'Heat pump': 15,
+  'Air handler': 15,
+  'Mini-split': 15,
+  'Thermostat': 10,
+  'Water heater (tank)': 10,
+  'Water heater (tankless)': 20,
+  'Refrigerator': 13,
+  'Range / oven': 14,
+  'Cooktop': 14,
+  'Microwave': 9,
+  'Dishwasher': 10,
+  'Garbage disposal': 10,
+  'Range hood': 14,
+  'Washer': 11,
+  'Dryer': 13,
+  'Sump pump': 10,
+  'Water softener': 12,
+  'Well pump': 12,
+  'Septic system': 25,
+  'Garage door opener': 12,
+  'Smoke / CO detector': 10,
+  'Roof': 22,
+  'Gutters': 20,
+  'Exterior paint': 8,
+  'Deck': 15,
+  'Fence': 15,
+  'Flooring': 15,
+  'Electrical panel': 40,
+  'Other': null,
+};
+
+export const FREQ = {
+  'One time': null,
+  'Weekly': { d: 7, rrule: 'FREQ=WEEKLY' },
+  'Every 2 weeks': { d: 14, rrule: 'FREQ=WEEKLY;INTERVAL=2' },
+  'Monthly': { m: 1, rrule: 'FREQ=MONTHLY' },
+  'Every 3 months': { m: 3, rrule: 'FREQ=MONTHLY;INTERVAL=3' },
+  'Every 6 months': { m: 6, rrule: 'FREQ=MONTHLY;INTERVAL=6' },
+  'Yearly': { m: 12, rrule: 'FREQ=YEARLY' },
+};
+
+const STATES =
+  'AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY'.split(' ');
+
+const TRADES = [
+  'Plumber', 'HVAC', 'Electrician', 'Handyman', 'Appliance repair', 'Roofer', 'Landscaping / lawn',
+  'Pest control', 'Cleaning', 'Painter', 'Flooring', 'Locksmith', 'Garage door', 'Tree service',
+  'Septic / sewer', 'Chimney', 'Gutter', 'General contractor', 'Property manager', 'Insurance agent',
+  'Attorney', 'Other',
+];
+
+// Ledger categories. Expense names follow the lines of IRS Schedule E so a
+// year's export maps straight onto the form.
+export const INCOME_CATS = ['Rent', 'Late fee', 'Deposit kept', 'Utility reimbursement', 'Other income'];
+export const EXPENSE_CATS = [
+  'Mortgage principal & interest', 'Escrow — taxes & insurance', 'Property tax', 'Insurance',
+  'Repairs & maintenance', 'Cleaning', 'Utilities', 'HOA dues', 'Management fees', 'Advertising',
+  'Legal & professional', 'Supplies', 'Auto & travel', 'Commissions', 'Other interest', 'Other loan payment',
+  'Capital improvement', 'Other expense',
+];
+// Not operating costs: loan payments (debt service) and capital improvements.
+export const DEBT_CATS = ['Mortgage principal & interest', 'Other loan payment'];
+export const CAPITAL_CATS = ['Capital improvement'];
+export const ESCROW_CAT = 'Escrow — taxes & insurance';
+
+// IRS Schedule E (Form 1040) Part I expense lines, and which ledger
+// categories feed each. Lines 12 and 18 are computed, not summed.
+export const SCHEDULE_E = [
+  [5, 'Advertising', ['Advertising']],
+  [6, 'Auto and travel', ['Auto & travel']],
+  [7, 'Cleaning and maintenance', ['Cleaning']],
+  [8, 'Commissions', ['Commissions']],
+  [9, 'Insurance', ['Insurance']],
+  [10, 'Legal and other professional fees', ['Legal & professional']],
+  [11, 'Management fees', ['Management fees']],
+  [12, 'Mortgage interest paid to banks, etc.', []],
+  [13, 'Other interest', ['Other interest']],
+  [14, 'Repairs', ['Repairs & maintenance']],
+  [15, 'Supplies', ['Supplies']],
+  [16, 'Taxes', ['Property tax']],
+  [17, 'Utilities', ['Utilities']],
+  [18, 'Depreciation expense', []],
+  [19, 'Other', ['HOA dues', 'Other expense']],
+];
+
+export const TYPES = {
+  property: {
+    label: 'Property', plural: 'Properties', icon: 'home',
+    title: (d) => d.name || d.address,
+    fields: [
+      { k: 'name', label: 'Nickname', ph: 'e.g. Maple Street house' },
+      { k: 'address', label: 'Street address', req: true },
+      { k: 'city', label: 'City' },
+      { k: 'state', label: 'State', t: 'select', options: STATES },
+      { k: 'zip', label: 'ZIP', inputmode: 'numeric' },
+      { k: 'county', label: 'County', ph: 'Used to find public records' },
+      { section: 'Legal & parcel' },
+      { k: 'parcel', label: 'Parcel / APN number' },
+      { k: 'legal', label: 'Legal description', t: 'textarea', ph: 'Lot, block, subdivision, plat book & page' },
+      { k: 'zoning', label: 'Zoning' },
+      { section: 'Building' },
+      { k: 'propertyType', label: 'Type', t: 'select', options: ['Single-family', 'Duplex', 'Triplex / fourplex', 'Townhouse', 'Condo', 'Manufactured', 'Other'] },
+      { k: 'yearBuilt', label: 'Year built', t: 'number' },
+      { k: 'sqft', label: 'Living area (sq ft)', t: 'number' },
+      { k: 'lot', label: 'Lot size', ph: 'e.g. 0.25 acre' },
+      { k: 'beds', label: 'Bedrooms', t: 'number' },
+      { k: 'baths', label: 'Bathrooms', t: 'number' },
+      { k: 'stories', label: 'Stories', t: 'number' },
+      { k: 'construction', label: 'Construction / siding' },
+      { k: 'roofType', label: 'Roof type' },
+      { k: 'foundation', label: 'Foundation' },
+      { section: 'Purchase' },
+      { k: 'purchased', label: 'Purchase date', t: 'date' },
+      { k: 'purchasePrice', label: 'Purchase price', t: 'money' },
+      { k: 'closingCosts', label: 'Closing costs', t: 'money' },
+      { section: 'Tax' },
+      { k: 'schedEType', label: 'Schedule E property type', t: 'select', options: ['Single family residence', 'Multi-family residence', 'Vacation / short-term rental', 'Commercial', 'Land', 'Self-rental', 'Other'] },
+      { k: 'ownership', label: 'Owned as', t: 'select', options: ['Individual', 'Married couple (joint)', 'Single-member LLC', 'Multi-member LLC / partnership', 'Trust', 'Other'] },
+      { k: 'vaResident', label: 'Owner lives in Virginia', t: 'select', options: ['Yes', 'No'] },
+      { k: 'placedInService', label: 'First available for rent', t: 'date' },
+      { k: 'landValue', label: 'Land value at purchase', t: 'money', ph: 'Land is not depreciated' },
+      { k: 'basisOverride', label: 'Depreciable basis (from your tax return)', t: 'money', ph: 'Overrides price + closing − land' },
+      { section: 'Insurance' },
+      { k: 'insCarrier', label: 'Carrier' },
+      { k: 'insPolicy', label: 'Policy number' },
+      { k: 'insAgent', label: 'Agent name' },
+      { k: 'insPhone', label: 'Agent / claims phone', t: 'tel' },
+      { k: 'insRenews', label: 'Renewal date', t: 'date' },
+      { section: 'HOA' },
+      { k: 'hoaName', label: 'HOA name' },
+      { k: 'hoaContact', label: 'HOA contact' },
+      { k: 'hoaPhone', label: 'HOA phone', t: 'tel' },
+      { k: 'hoaDues', label: 'HOA dues', ph: 'e.g. $120 / quarter' },
+      { section: 'Notes' },
+      { k: 'notes', label: 'Notes', t: 'textarea' },
+    ],
+  },
+
+  room: {
+    label: 'Room', plural: 'Rooms & measurements', icon: 'ruler',
+    empty: 'Add each room with its exact dimensions, then add its windows and doors.',
+    title: (d) => d.name,
+    fields: [
+      { k: 'name', label: 'Room name', req: true, ph: 'e.g. Primary bedroom' },
+      { k: 'level', label: 'Level', t: 'select', options: ['Basement', 'Main floor', 'Second floor', 'Third floor', 'Attic', 'Garage', 'Exterior'] },
+      { section: 'Measurements' },
+      { k: 'length', label: 'Length', t: 'len' },
+      { k: 'width', label: 'Width', t: 'len' },
+      { k: 'ceiling', label: 'Ceiling height', t: 'len' },
+      { k: 'dimNotes', label: 'Measurement notes', t: 'textarea', ph: 'Alcoves, closet size, irregular walls…' },
+      { section: 'Finishes' },
+      { k: 'wallPaint', label: 'Wall paint', ph: 'Brand, color name / code, sheen' },
+      { k: 'trimPaint', label: 'Trim paint' },
+      { k: 'ceilingPaint', label: 'Ceiling paint' },
+      { k: 'flooring', label: 'Flooring', ph: 'Type, brand, color, year installed' },
+      { k: 'lighting', label: 'Light fixtures / bulbs' },
+      { section: 'Notes' },
+      { k: 'notes', label: 'Notes', t: 'textarea' },
+    ],
+  },
+
+  opening: {
+    label: 'Window / door', plural: 'Windows & doors', icon: 'ruler', child: true,
+    title: (d) => d.name || d.kind,
+    fields: [
+      { k: 'kind', label: 'Kind', t: 'select', req: true, options: ['Window', 'Entry door', 'Interior door', 'Sliding door', 'Closet door', 'Skylight', 'Garage door'] },
+      { k: 'name', label: 'Which one', ph: 'e.g. North wall, left' },
+      { section: 'Measurements' },
+      { k: 'w', label: 'Width (inches)', t: 'inches' },
+      { k: 'h', label: 'Height (inches)', t: 'inches' },
+      { k: 'sill', label: 'Sill height from floor (inches)', t: 'inches' },
+      { k: 'measured', label: 'Measured as', t: 'select', options: ['Frame / unit size', 'Rough opening', 'Glass only', 'Inside mount (blinds)', 'Outside mount (blinds)'] },
+      { section: 'Details' },
+      { k: 'style', label: 'Style', ph: 'Double-hung, casement, 6-panel…' },
+      { k: 'material', label: 'Material' },
+      { k: 'brand', label: 'Brand / model' },
+      { k: 'installed', label: 'Installed', t: 'date' },
+      { k: 'covering', label: 'Blinds / coverings', ph: 'Type and size' },
+      { k: 'screen', label: 'Screen size' },
+      { k: 'notes', label: 'Notes', t: 'textarea' },
+    ],
+  },
+
+  asset: {
+    label: 'Appliance / system', plural: 'Appliances & systems', icon: 'appliance',
+    empty: 'Track every major appliance and system — HVAC, water heater, roof. Photograph the nameplate so the model and serial are always at hand.',
+    title: (d) => d.name || d.category,
+    fields: [
+      { k: 'category', label: 'Category', t: 'select', req: true, options: Object.keys(LIFESPAN) },
+      { k: 'name', label: 'Name', ph: 'e.g. Upstairs furnace' },
+      { k: 'room', label: 'Location', t: 'ref', ref: 'room' },
+      { section: 'Nameplate' },
+      { k: 'brand', label: 'Brand' },
+      { k: 'model', label: 'Model number', mono: true },
+      { k: 'serial', label: 'Serial number', mono: true },
+      { k: 'specs', label: 'Size / capacity', ph: '50 gal · 3 ton · 80k BTU · 25 cu ft' },
+      { k: 'fuel', label: 'Fuel / power', t: 'select', options: ['Electric', 'Natural gas', 'Propane', 'Oil', 'Solar', 'Other'] },
+      { k: 'parts', label: 'Filter / part sizes', ph: 'e.g. 16×25×1 MERV 11' },
+      { section: 'Age & lifespan' },
+      { k: 'installed', label: 'Install date', t: 'date' },
+      { k: 'lifespan', label: 'Expected lifespan (years)', t: 'number' },
+      { k: 'condition', label: 'Condition', t: 'select', options: ['Good', 'Fair', 'Poor', 'Failed'] },
+      { section: 'Purchase & warranty' },
+      { k: 'price', label: 'Installed cost', t: 'money' },
+      { k: 'vendor', label: 'Purchased from / installer' },
+      { k: 'warrantyEnds', label: 'Warranty expires', t: 'date' },
+      { k: 'warranty', label: 'Warranty details', t: 'textarea' },
+      { k: 'manual', label: 'Manual link', t: 'url' },
+      { section: 'Notes' },
+      { k: 'notes', label: 'Notes', t: 'textarea' },
+    ],
+  },
+
+  utility: {
+    label: 'Utility', plural: 'Utilities', icon: 'bolt',
+    empty: 'Record each utility — account number, who to call, and where the meter is.',
+    title: (d) => d.service + (d.company ? ' — ' + d.company : ''),
+    fields: [
+      { k: 'service', label: 'Service', t: 'select', req: true, options: ['Water', 'Sewer', 'Water & sewer', 'Electric', 'Natural gas', 'Propane', 'Trash & recycling', 'Internet', 'Cable / TV', 'Phone', 'Stormwater', 'Security / alarm', 'Other'] },
+      { k: 'company', label: 'Provider / company' },
+      { section: 'Account' },
+      { k: 'account', label: 'Account number', mono: true },
+      { k: 'accountName', label: 'Name on account' },
+      { k: 'paidBy', label: 'Paid by', t: 'select', options: ['Owner', 'Tenant', 'Split', 'HOA'] },
+      { k: 'billing', label: 'Billing cycle / due date', ph: 'e.g. Monthly, due the 15th' },
+      { k: 'autopay', label: 'Autopay', t: 'select', options: ['Yes', 'No'] },
+      { k: 'typical', label: 'Typical bill', t: 'money' },
+      { section: 'Contact' },
+      { k: 'phone', label: 'Customer service phone', t: 'tel' },
+      { k: 'emergency', label: 'Emergency / outage phone', t: 'tel' },
+      { k: 'website', label: 'Website / online portal', t: 'url' },
+      { k: 'email', label: 'Email', t: 'email' },
+      { section: 'Meter & service' },
+      { k: 'meter', label: 'Meter number', mono: true },
+      { k: 'meterLocation', label: 'Meter location' },
+      { k: 'transfer', label: 'Tenant turnover notes', t: 'textarea', ph: 'How to start / stop / transfer service between tenants' },
+      { section: 'Notes' },
+      { k: 'notes', label: 'Notes', t: 'textarea' },
+    ],
+  },
+
+  service: {
+    label: 'Service entry', plural: 'Service & repair log', icon: 'wrench',
+    empty: 'Log repairs and maintenance with cost and a photo of the receipt — a running record for tax time.',
+    title: (d) => d.what,
+    fields: [
+      { k: 'what', label: 'What was done', req: true },
+      { k: 'date', label: 'Date', t: 'date', req: true },
+      { k: 'asset', label: 'Appliance / system', t: 'ref', ref: 'asset' },
+      { k: 'provider', label: 'Service provider', t: 'ref', ref: 'provider' },
+      { k: 'cost', label: 'Cost', t: 'money' },
+      { k: 'category', label: 'Expense type', t: 'select', options: ['Repair', 'Maintenance', 'Improvement', 'Replacement', 'Inspection', 'Turnover'] },
+      { k: 'invoice', label: 'Invoice number' },
+      { k: 'notes', label: 'Notes', t: 'textarea' },
+    ],
+  },
+
+  schedule: {
+    label: 'Schedule', plural: 'Schedules & reminders', icon: 'calendar',
+    empty: 'Trash and recycling days, filter changes, smoke-detector batteries, gutter cleaning — anything that recurs.',
+    title: (d) => d.name,
+    fields: [
+      { k: 'name', label: 'What', req: true, ph: 'e.g. Trash pickup' },
+      { k: 'kind', label: 'Kind', t: 'select', options: ['Trash', 'Recycling', 'Yard waste', 'Bulk pickup', 'Filter change', 'Maintenance', 'Inspection', 'Lease / tenant', 'Payment', 'Other'] },
+      { k: 'start', label: 'First (or any) date it happens', t: 'date', req: true },
+      { k: 'freq', label: 'Repeats', t: 'select', req: true, options: Object.keys(FREQ) },
+      { k: 'provider', label: 'Service provider', t: 'ref', ref: 'provider' },
+      { k: 'notes', label: 'Notes', t: 'textarea', ph: 'e.g. Bins at the curb by 6 am; holiday weeks slide one day' },
+    ],
+  },
+
+  shutoff: {
+    label: 'Shut-off / location', plural: 'Shut-offs & key locations', icon: 'pin',
+    empty: 'Where is the water main? The gas shut-off? Photograph each one so you can talk a tenant to it by phone.',
+    title: (d) => d.name || d.kind,
+    fields: [
+      { k: 'kind', label: 'Kind', t: 'select', req: true, options: ['Water main shut-off', 'Gas shut-off', 'Electrical panel', 'Water heater shut-off', 'Irrigation shut-off', 'Hose bib shut-off', 'Sewer cleanout', 'Septic tank / lid', 'Well head', 'Attic access', 'Crawlspace access', 'HVAC filter slot', 'Property corner / pin', 'Other'] },
+      { k: 'name', label: 'Label' },
+      { k: 'where', label: 'Exactly where', t: 'textarea', req: true, ph: 'e.g. Basement, NE corner behind the water heater, red handle' },
+      { k: 'how', label: 'How to operate', t: 'textarea' },
+      { k: 'notes', label: 'Notes', t: 'textarea', ph: 'Breaker map, tool needed…' },
+    ],
+  },
+
+  document: {
+    label: 'Document', plural: 'Documents & plat', icon: 'doc',
+    empty: 'Photograph or upload the official plat, survey, lease, inspection reports and insurance pages.',
+    title: (d) => d.title || d.kind,
+    fields: [
+      { k: 'kind', label: 'Kind', t: 'select', req: true, options: ['Plat', 'Survey', 'Deed', 'Lease', 'Insurance policy', 'Inspection report', 'Permit', 'Warranty', 'Manual', 'HOA documents', 'Tax record', 'Floor plan', 'Receipt', 'Other'] },
+      { k: 'title', label: 'Title' },
+      { k: 'date', label: 'Document date', t: 'date' },
+      { k: 'expires', label: 'Expires / renews', t: 'date' },
+      { k: 'ref', label: 'Reference number', ph: 'Plat book & page, instrument no., policy no.' },
+      { k: 'notes', label: 'Notes', t: 'textarea' },
+    ],
+  },
+
+  pubrec: {
+    label: 'Public record', plural: 'Public records', icon: 'landmark',
+    empty: 'Save direct links to this property’s county records so they are one tap away.',
+    title: (d) => d.title || d.kind,
+    fields: [
+      { k: 'kind', label: 'Kind', t: 'select', req: true, options: ['Assessor / appraiser', 'Recorder of deeds', 'GIS parcel map', 'Property tax', 'Building permits', 'Flood map', 'Zoning / planning', 'Rental registration', 'HOA / covenants', 'Other'] },
+      { k: 'title', label: 'Title' },
+      { k: 'url', label: 'Link', t: 'url', ph: 'Paste the page address' },
+      { k: 'ref', label: 'Reference', ph: 'Parcel no., book & page, instrument no., permit no.' },
+      { k: 'office', label: 'Office name' },
+      { k: 'phone', label: 'Office phone', t: 'tel' },
+      { k: 'notes', label: 'Notes', t: 'textarea' },
+    ],
+  },
+
+  // ── Finances (reached from the property's Finances screen) ──
+  txn: {
+    label: 'Transaction', plural: 'Income & expenses', icon: 'dollar', fin: true,
+    empty: 'Record rent received and every expense. Attach a photo of the receipt. Service-log costs are counted automatically — do not enter them twice.',
+    title: (d) => d.category || d.kind,
+    fields: [
+      { k: 'kind', label: 'Type', t: 'select', req: true, options: ['Income', 'Expense'] },
+      { k: 'category', label: 'Category', t: 'select', req: true, options: [...INCOME_CATS, ...EXPENSE_CATS] },
+      { k: 'date', label: 'Date', t: 'date', req: true },
+      { k: 'amount', label: 'Amount', t: 'money', req: true },
+      { k: 'party', label: 'Received from / paid to' },
+      { k: 'method', label: 'Method', t: 'select', options: ['Bank transfer', 'Check', 'Cash', 'Card', 'Zelle / Venmo', 'Autopay', 'Other'] },
+      { k: 'ref', label: 'Check / reference number' },
+      { k: 'notes', label: 'Notes', t: 'textarea' },
+    ],
+  },
+
+  loan: {
+    label: 'Loan', plural: 'Mortgages & loans', icon: 'dollar', fin: true,
+    empty: 'Add the mortgage to see the estimated balance, equity, payoff date and yearly interest.',
+    title: (d) => d.name || d.lender,
+    fields: [
+      { k: 'name', label: 'Name', req: true, ph: 'e.g. Primary mortgage' },
+      { k: 'lender', label: 'Lender / servicer' },
+      { k: 'loanNumber', label: 'Loan number', mono: true },
+      { k: 'loanType', label: 'Type', t: 'select', options: ['Fixed rate', 'Adjustable rate', 'HELOC', 'Private / seller', 'Other'] },
+      { section: 'Terms' },
+      { k: 'amount', label: 'Original loan amount', t: 'money' },
+      { k: 'rate', label: 'Interest rate (%)', t: 'number' },
+      { k: 'term', label: 'Term (years)', t: 'number' },
+      { k: 'firstPayment', label: 'First payment date', t: 'date' },
+      { section: 'Monthly payment' },
+      { k: 'pi', label: 'Principal & interest', t: 'money', ph: 'Leave blank to calculate from the terms' },
+      { k: 'escrow', label: 'Escrow (taxes & insurance)', t: 'money' },
+      { k: 'dueDay', label: 'Due day of month', t: 'number' },
+      { k: 'autopay', label: 'Autopay', t: 'select', options: ['Yes', 'No'] },
+      { section: 'Balance from a statement (optional)' },
+      { k: 'balance', label: 'Principal balance', t: 'money', ph: 'More exact than the estimate' },
+      { k: 'balanceDate', label: 'As of', t: 'date' },
+      { section: 'Contact' },
+      { k: 'phone', label: 'Servicer phone', t: 'tel' },
+      { k: 'website', label: 'Website / portal', t: 'url' },
+      { k: 'notes', label: 'Notes', t: 'textarea' },
+    ],
+  },
+
+  lease: {
+    label: 'Lease', plural: 'Leases & tenants', icon: 'dollar', fin: true,
+    empty: 'Add the current lease — rent, dates and deposit. Photograph the signed lease pages.',
+    title: (d) => d.tenant,
+    fields: [
+      { k: 'tenant', label: 'Tenant name(s)', req: true },
+      { k: 'status', label: 'Status', t: 'select', req: true, options: ['Current', 'Upcoming', 'Past'] },
+      { section: 'Rent' },
+      { k: 'rent', label: 'Monthly rent', t: 'money', req: true },
+      { k: 'dueDay', label: 'Due day of month', t: 'number' },
+      { k: 'lateFee', label: 'Late fee terms', ph: 'e.g. $50 after the 5th' },
+      { section: 'Term' },
+      { k: 'start', label: 'Lease start', t: 'date' },
+      { k: 'end', label: 'Lease end', t: 'date' },
+      { k: 'renewal', label: 'Renewal terms', ph: 'e.g. Month-to-month after end, 60 days notice' },
+      { section: 'Deposit' },
+      { k: 'deposit', label: 'Security deposit', t: 'money' },
+      { k: 'depositHeld', label: 'Where it is held' },
+      { section: 'Contact' },
+      { k: 'phone', label: 'Phone', t: 'tel' },
+      { k: 'email', label: 'Email', t: 'email' },
+      { k: 'occupants', label: 'Other occupants / pets' },
+      { k: 'notes', label: 'Notes', t: 'textarea' },
+    ],
+  },
+
+  taxyear: {
+    label: 'Year-end figures', plural: 'Year-end tax figures', icon: 'dollar', fin: true,
+    empty: 'Once the year closes, enter the figures from the lender’s Form 1098 and escrow statement, and the days rented.',
+    title: (d) => 'Tax year ' + (d.year ?? ''),
+    fields: [
+      { k: 'year', label: 'Tax year', t: 'number', req: true },
+      { section: 'Use of the property' },
+      { k: 'daysRented', label: 'Days rented at fair rent', t: 'number' },
+      { k: 'daysPersonal', label: 'Days of personal use', t: 'number' },
+      { section: 'From Form 1098 and the escrow statement' },
+      { k: 'interest1098', label: 'Mortgage interest (Form 1098 box 1)', t: 'money' },
+      { k: 'escrowTaxes', label: 'Real estate taxes paid from escrow', t: 'money' },
+      { k: 'escrowInsurance', label: 'Insurance premiums paid from escrow', t: 'money' },
+      { section: 'Filing' },
+      { k: 'issued1099', label: 'Form 1099-NEC sent to providers', t: 'select', options: ['Not needed', 'Yes', 'Not yet'] },
+      { k: 'preparer', label: 'Tax preparer' },
+      { k: 'filed', label: 'Return filed on', t: 'date' },
+      { k: 'notes', label: 'Notes', t: 'textarea' },
+    ],
+  },
+
+  valuation: {
+    label: 'Value estimate', plural: 'Value history', icon: 'dollar', fin: true,
+    empty: 'Record what the property is worth from time to time. The most recent entry is used for equity.',
+    title: (d) => (d.value != null ? '$' + Number(d.value).toLocaleString() : ''),
+    fields: [
+      { k: 'value', label: 'Estimated value', t: 'money', req: true },
+      { k: 'date', label: 'As of', t: 'date', req: true },
+      { k: 'source', label: 'Source', t: 'select', options: ['My estimate', 'Online estimate', 'Appraisal', 'Broker opinion', 'Tax assessment', 'Recent comparable sale'] },
+      { k: 'notes', label: 'Notes', t: 'textarea' },
+    ],
+  },
+
+  provider: {
+    label: 'Service provider', plural: 'Service providers', icon: 'person', global: true,
+    empty: 'Your plumber, HVAC tech, electrician, handyman — shared across all your properties.',
+    title: (d) => d.company || d.contact,
+    fields: [
+      { k: 'trade', label: 'Trade', t: 'select', req: true, options: TRADES },
+      { k: 'company', label: 'Company' },
+      { k: 'contact', label: 'Contact person' },
+      { k: 'phone', label: 'Phone', t: 'tel' },
+      { k: 'phone2', label: 'After-hours / mobile', t: 'tel' },
+      { k: 'email', label: 'Email', t: 'email' },
+      { k: 'website', label: 'Website', t: 'url' },
+      { k: 'area', label: 'Service area' },
+      { k: 'license', label: 'License / insurance' },
+      { k: 'rating', label: 'Would use again?', t: 'select', options: ['Yes — first call', 'Yes', 'Only if needed', 'No'] },
+      { k: 'notes', label: 'Notes', t: 'textarea', ph: 'Rates, who recommended them, past jobs' },
+    ],
+  },
+};
+
+// Order of the section tiles on a property's home screen.
+export const SECTIONS = ['room', 'asset', 'utility', 'service', 'schedule', 'shutoff', 'document', 'pubrec'];
+
+// Where public records live. `q` builds a web search from the property's
+// county and state; `url` is a fixed national resource.
+export const RECORD_GUIDE = [
+  { kind: 'Assessor / appraiser', name: 'County assessor (or property appraiser)',
+    what: 'Parcel number, assessed value, lot size, building details, owner of record, sales history.',
+    q: 'county assessor property search' },
+  { kind: 'Recorder of deeds', name: 'Recorder of deeds (register of deeds / county clerk)',
+    what: 'Deeds, mortgages, liens, easements, covenants and the recorded plat. Look up by owner name, or by book & page / instrument number. The recorded plat here is the authoritative one.',
+    q: 'county recorder of deeds document search' },
+  { kind: 'GIS parcel map', name: 'County GIS parcel viewer',
+    what: 'Interactive map with lot lines, aerial photos, zoning and flood overlays. Lot lines are approximate — only a survey or the recorded plat is authoritative.',
+    q: 'county GIS parcel map viewer' },
+  { kind: 'Property tax', name: 'Tax collector / treasurer',
+    what: 'Current and past tax bills, due dates, payment status.',
+    q: 'county property tax bill search' },
+  { kind: 'Building permits', name: 'Building & permits office (city or county)',
+    what: 'Permit history for the address: roof, HVAC, electrical, additions. Useful for install dates you do not have.',
+    q: 'building permit search by address', city: true },
+  { kind: 'Zoning / planning', name: 'Planning & zoning',
+    what: 'Zoning district, setbacks, and any rental licensing or registration rules.',
+    q: 'zoning map rental registration', city: true },
+  { kind: 'Flood map', name: 'FEMA Flood Map Service Center',
+    what: 'Official flood zone for the address (search by address, then view the FIRM panel).',
+    url: 'https://msc.fema.gov/portal/search' },
+  { kind: 'Other', name: '811 — Call before you dig',
+    what: 'Free utility line marking before any digging (fence posts, trees, drainage). Call 811 or request online a few business days ahead.',
+    url: 'https://call811.com' },
+];
