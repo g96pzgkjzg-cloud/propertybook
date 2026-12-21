@@ -1,6 +1,6 @@
 // Offline support: keep a copy of the app's own files on the phone.
 // Bump VERSION whenever a file below changes so phones pick up the update.
-const VERSION = 'propertybook-v4';
+const VERSION = 'propertybook-v5';
 const SHELL = [
   './',
   'index.html',
