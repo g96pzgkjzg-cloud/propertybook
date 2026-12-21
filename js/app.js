@@ -23,6 +23,7 @@ const ICON = {
   calendar: 'M4 6h16v14H4z M4 10h16 M8 3v4 M16 3v4',
   pin: 'M12 21s7-6 7-11a7 7 0 0 0-14 0c0 5 7 11 7 11z M12 10h.01',
   doc: 'M7 3h7l4 4v14H7z M14 3v4h4 M10 12h5 M10 16h5',
+  note: 'M8 4h8v3H8z M8 5H5v16h14V5h-3 M9 12h6 M9 16h6',
   landmark: 'M3 9l9-5 9 5 M5 9v9 M10 9v9 M14 9v9 M19 9v9 M3 20h18',
   person: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M4 21a8 8 0 0 1 16 0',
   dollar: 'M12 3v18 M16 7.5c0-1.7-1.8-2.5-4-2.5s-4 1-4 2.8c0 4 8 2 8 6.2 0 1.8-1.8 3-4 3s-4-1-4-3',
@@ -78,6 +79,7 @@ const safeUrl = (u) => {
 };
 
 // ───────────────────────── data access ─────────────────────────
+const CLOSED = ['Done', 'Dropped'];
 const ofType = (type, pid) =>
   [...recs.values()].filter(
     (r) => r.type === type && (type === 'property' || TYPES[type].global || r.propertyId === pid)
@@ -177,6 +179,11 @@ function upcoming(pid) {
     const e = parseD(r.data.end);
     if (r.data.status === 'Current' && e && days(e, t) <= 90)
       out.push({ date: e, label: `Lease ${e < t ? 'ended' : 'ends'} — ${title(r)}`, r, warn: e < t });
+  }
+  for (const r of ofType('note', pid)) {
+    const e = parseD(r.data.target);
+    if (e && !CLOSED.includes(r.data.status) && days(e, t) <= 30)
+      out.push({ date: e, label: `${e < t ? 'Overdue' : 'Planned'} — ${title(r)}`, r, warn: e < t });
   }
   const prop = recs.get(pid);
   const ins = parseD(prop?.data.insRenews);
@@ -318,6 +325,8 @@ function subline(r) {
       return j(d.status, d.rent != null ? `${money(d.rent)}/mo` : '', d.end ? `ends ${fmtD(d.end)}` : '');
     case 'valuation':
       return j(fmtD(d.date), d.source);
+    case 'note':
+      return j(d.status || d.kind, d.target ? `target ${fmtD(d.target)}` : '', d.cost != null ? `about ${money(d.cost)}` : '');
     case 'taxyear':
       return j(d.daysRented != null ? `${d.daysRented} days rented` : '', d.interest1098 != null ? `interest ${money(d.interest1098)}` : '', d.filed ? `filed ${fmtD(d.filed)}` : '');
   }
@@ -542,6 +551,8 @@ function viewList(pid, type) {
   if (['service', 'txn', 'valuation'].includes(type)) items.sort((a, b) => String(b.data.date).localeCompare(String(a.data.date)));
   else if (type === 'schedule')
     items.sort((a, b) => (nextOccur(a.data.start, a.data.freq) ?? 9e15) - (nextOccur(b.data.start, b.data.freq) ?? 9e15));
+  else if (type === 'note')
+    items.sort((a, b) => CLOSED.includes(a.data.status) - CLOSED.includes(b.data.status) || String(a.data.target || '9').localeCompare(String(b.data.target || '9')) || byTitle(a, b));
   else if (type === 'provider') items.sort((a, b) => String(a.data.trade).localeCompare(String(b.data.trade)) || byTitle(a, b));
   else items.sort(byTitle);
 
@@ -557,6 +568,23 @@ function viewList(pid, type) {
   }
   if (type === 'pubrec')
     top = `<a class="btn ghost block" href="#/p/${pid}/guide">Where to find public records</a>`;
+  if (type === 'valuation') {
+    const p = recs.get(pid).data;
+    const latest = items[0]?.data.value;
+    top = p.purchasePrice != null
+      ? `<section class="card"><h3>Purchase</h3><dl>
+          <div><dt>Purchase price</dt><dd>${esc(money(p.purchasePrice))}</dd></div>
+          <div><dt>Purchase date</dt><dd>${esc(fmtD(p.purchased) || '—')}</dd></div>
+          ${p.closingCosts ? `<div><dt>Closing costs</dt><dd>${esc(money(p.closingCosts))}</dd></div>` : ''}
+          ${latest != null ? `<div class="total"><dt>Change to latest estimate</dt><dd>${esc(signed(latest - p.purchasePrice))} (${esc(trimNum(((latest - p.purchasePrice) / p.purchasePrice) * 100))}%)</dd></div>` : ''}</dl>
+          <a class="btn ghost" href="#/p/${pid}/property/${pid}/edit">Edit purchase details</a></section>`
+      : `<a class="btn ghost block" href="#/p/${pid}/property/${pid}/edit">Add the purchase price and date</a>`;
+  }
+  if (type === 'note' && items.length) {
+    const open = items.filter((r) => !CLOSED.includes(r.data.status));
+    const cost = open.reduce((n, r) => n + (Number(r.data.cost) || 0), 0);
+    if (cost) top = `<section class="card stat"><div><b>${esc(money(cost))}</b><small>estimated cost of ${open.length} open item${open.length === 1 ? '' : 's'}</small></div></section>`;
+  }
   if (type === 'schedule' && items.length)
     top = `<button class="btn ghost block" data-act="ics" data-pid="${pid}">${icon('calendar')} Add all to my Calendar</button>`;
 
@@ -770,13 +798,18 @@ function viewFinance(pid, q) {
   const line = (a, b, cls = '') => `<div class="${cls}"><dt>${esc(a)}</dt><dd>${esc(b)}</dd></div>`;
 
   let pos = '';
+  const fromPurchase = P.val?.note === 'Purchase price';
+  if (p.purchasePrice != null)
+    pos += line('Purchase price', money(p.purchasePrice)) +
+      `<p class="hint">${esc([p.purchased ? 'Bought ' + fmtD(p.purchased) : '', p.closingCosts ? 'plus ' + money(p.closingCosts) + ' closing costs' : ''].filter(Boolean).join(', ') || 'Purchase date not entered')}</p>`;
   if (P.val) {
-    pos += line('Estimated value', money(P.val.value)) + `<p class="hint">${esc(P.val.note)}</p>`;
+    if (!fromPurchase) pos += line('Estimated value', money(P.val.value)) + `<p class="hint">${esc(P.val.note)}</p>`;
     if (P.debt != null) pos += line('Owed on loans (est.)', signed(-P.debt)) + line('Equity', signed(P.equity), 'total');
     if (p.purchasePrice != null && P.val.note !== 'Purchase price') {
       const gain = P.val.value - p.purchasePrice;
       pos += line('Change since purchase', `${signed(gain)} (${trimNum((gain / p.purchasePrice) * 100)}%)`);
     }
+    if (fromPurchase) pos += '<p class="hint">Equity uses the purchase price until you add a value estimate.</p>';
   } else if (P.debt != null) pos += line('Owed on loans (est.)', money(P.debt));
 
   const interest = loans.map((l) => loanState(l.data, y).interest).filter((v) => v != null);
@@ -792,7 +825,8 @@ function viewFinance(pid, q) {
   <main class="wrap">
     <section class="card"><h3>Position today</h3>
       ${pos ? `<dl>${pos}</dl>` : '<p>Add a value estimate and the mortgage to see equity.</p>'}
-      <div class="btnrow"><a class="btn ghost" href="#/p/${pid}/valuation/new?date=${t}">Update value</a>
+      <div class="btnrow">${p.purchasePrice == null ? `<a class="btn ghost" href="#/p/${pid}/property/${pid}/edit">Add purchase price</a>` : ''}
+      <a class="btn ghost" href="#/p/${pid}/valuation/new?date=${t}">Update value</a>
       ${loans.length ? '' : `<a class="btn ghost" href="#/p/${pid}/loan/new">Add mortgage</a>`}</div>
     </section>
     <div class="btnrow">

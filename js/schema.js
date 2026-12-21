@@ -282,6 +282,26 @@ export const TYPES = {
     ],
   },
 
+  note: {
+    label: 'Project or note', plural: 'Projects & notes', icon: 'note',
+    empty: 'Keep a running list of planned projects, ideas, things to watch and anything else worth remembering about this property.',
+    title: (d) => d.title,
+    fields: [
+      { k: 'title', label: 'Title', req: true, ph: 'e.g. Replace back deck' },
+      { k: 'kind', label: 'Kind', t: 'select', options: ['Planned project', 'Idea', 'Issue to watch', 'To do', 'General note'] },
+      { k: 'details', label: 'Details', t: 'textarea', ph: 'What, why, measurements, quotes received…' },
+      { section: 'Planning' },
+      { k: 'status', label: 'Status', t: 'select', options: ['Idea', 'Planned', 'Getting quotes', 'Scheduled', 'In progress', 'On hold', 'Done', 'Dropped'] },
+      { k: 'priority', label: 'Priority', t: 'select', options: ['High', 'Medium', 'Low'] },
+      { k: 'target', label: 'Target date', t: 'date' },
+      { k: 'cost', label: 'Estimated cost', t: 'money' },
+      { section: 'Related to' },
+      { k: 'room', label: 'Room', t: 'ref', ref: 'room' },
+      { k: 'asset', label: 'Appliance / system', t: 'ref', ref: 'asset' },
+      { k: 'provider', label: 'Service provider', t: 'ref', ref: 'provider' },
+    ],
+  },
+
   shutoff: {
     label: 'Shut-off / location', plural: 'Shut-offs & key locations', icon: 'pin',
     empty: 'Where is the water main? The gas shut-off? Photograph each one so you can talk a tenant to it by phone.',
@@ -450,7 +470,7 @@ export const TYPES = {
 };
 
 // Order of the section tiles on a property's home screen.
-export const SECTIONS = ['room', 'asset', 'utility', 'service', 'schedule', 'shutoff', 'document', 'pubrec'];
+export const SECTIONS = ['room', 'asset', 'utility', 'service', 'schedule', 'note', 'shutoff', 'document', 'pubrec'];
 
 // Where public records live. `q` builds a web search from the property's
 // county and state; `url` is a fixed national resource.
